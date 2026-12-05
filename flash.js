@@ -8,7 +8,7 @@ export const SOUND_MS = DURATION_MS + 2000; // звук играет на 2 се
 // Звуки вспышки. Чтобы добавить новый, положи файл в папку sounds/ и добавь строку.
 // Первый в списке играет по умолчанию. Звук обрезается по длине вспышки.
 export const SOUNDS = {
-  zap: { label: "Стандартный", file: "sounds/zap.mp3" },
+  static: { label: "Электрический шум", file: "sounds/electro-static-noise.mp3" },
 };
 export const DEFAULT_SOUND = Object.keys(SOUNDS)[0];
 export const SOUND_ON_KEY = "com.fire-extension/sound-on";

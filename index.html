@@ -164,8 +164,8 @@ import { EYE_KEY, EYE_ACCEPT_KEY, EYE_CORNERS, DEFAULT_CORNER } from "./eye.js";
 import { REVEAL_CHANNEL, REVEAL_ACCEPT_KEY, REVEALS } from "./reveal.js";
 import { TEMP_KEY, TEMP_ACCEPT_KEY } from "./temp.js";
 import { MIRROR_KEY, BEAM_ACCEPT_KEY, BEAM_COLORS, ROLE_LABELS, makeRoleItem } from "./mirrors.js";
-import { CLOCK_CHANNEL, CLOCK_ACCEPT_KEY, CLOCK_LOCAL_SOUND_KEY } from "./clock.js";
-import { createClockSound } from "./clocksound.js";
+import { CLOCK_CHANNEL, CLOCK_ACCEPT_KEY } from "./clock.js";
+import { signalUnlock } from "./unlock.js";
 import { playSound, preloadAll, soundEnabled, getVolume, saveSoundEnabled, saveVolume } from "./sound.js";
 
 const $ = (id) => document.getElementById(id);
@@ -401,23 +401,16 @@ OBR.onReady(async () => {
   $("clock-btn").addEventListener("click", async () => {
     try {
       const hour = Number(document.querySelector("input[name=clockhour]:checked").value);
-      // Звук для ведущего играет отсюда: после клика по кнопке браузер это разрешает.
-      let heard = false;
-      try {
-        const snd = await createClockSound();
-        if (snd) {
-          try { localStorage.setItem(CLOCK_LOCAL_SOUND_KEY, String(Date.now())); } catch (_) {}
-          snd.timeline(hour, 0.35);
-          heard = true;
-        }
-      } catch (_) {}
       await OBR.broadcast.sendMessage(CLOCK_CHANNEL, { hour }, { destination: "ALL" });
-      status("Часы отправлены: " + hour + ":00." + (heard ? " Звук играет из панели, не закрывай её до конца." : ""));
+      status("Часы отправлены: " + hour + ":00.");
     } catch (e) {
       console.error(e);
       status("Не получилось: " + errText(e));
     }
   });
+
+  // Любой клик в панели сообщает фоновой странице, что звук разрешён (защита браузера от автозвука).
+  document.addEventListener("pointerdown", () => signalUnlock("unlock"), true);
 
   status("Готово. Выбери цвет и жми кнопку.");
 });

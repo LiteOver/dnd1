@@ -4,9 +4,11 @@
 <script type="module">
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import { CHANNEL, ACCEPT_KEY, DURATION_MS, makeFlash, STYLES } from "./flash.js";
-import { playSound, preloadAll } from "./sound.js";
+import { playSound, preloadAll, getCtx, resumeAudio, audioState, soundEnabled, getVolume } from "./sound.js";
 import { EYE_KEY, EYE_ACCEPT_KEY, EYE_OPEN_MS, EYE_CLOSE_MS, EYE_LEVELS, EYE_CORNERS, DEFAULT_CORNER, makeEye } from "./eye.js";
-import { CLOCK_CHANNEL, CLOCK_DONE_CHANNEL, CLOCK_ACCEPT_KEY, CLOCK_MODAL_ID, clockTotalMs, normHour } from "./clock.js";
+import { CLOCK_CHANNEL, CLOCK_DONE_CHANNEL, CLOCK_ACCEPT_KEY, CLOCK_MODAL_ID, CLOCK_LOCAL_SOUND_KEY, clockTotalMs, normHour } from "./clock.js";
+import { createClockSound } from "./clocksound.js";
+import { UNLOCK_CHANNEL, UNLOCK_MODAL_ID } from "./unlock.js";
 import { traceAll } from "./beams.js";
 import { MIRROR_KEY, BEAM_TAG, BEAM_ACCEPT_KEY, resolveGeometry, signature, buildBeamItems } from "./mirrors.js";
 import { TEMP_KEY, TEMP_ACCEPT_KEY, TEMP_EASE_MS, makeTemp } from "./temp.js";
@@ -143,10 +145,28 @@ function waitClock(maxMs) {
 
 let clocking = false;
 
+// Звук часов играет на общем звуковом движке: он включается один раз и дальше работает для всех эффектов.
+async function clockSoundFromBackground(hour) {
+  try {
+    if (!soundEnabled() || getVolume() <= 0) return false;
+    if ((await resumeAudio(150)) !== "running") return false;   // заблокировано: не задерживаем показ часов
+    const snd = await createClockSound({ ctx: getCtx() });
+    if (!snd) return false;
+    // Метка для окна часов: звук уже играет отсюда, там молчим.
+    try { localStorage.setItem(CLOCK_LOCAL_SOUND_KEY, String(Date.now())); } catch (_) {}
+    snd.timeline(hour, 0.3);
+    return true;
+  } catch (e) {
+    console.warn("clock sound failed", e);
+    return false;
+  }
+}
+
 async function playClock(hourRaw) {
   if (clocking || revealing || !acceptingClock()) return;
   clocking = true;
   const hour = normHour(hourRaw);
+  await clockSoundFromBackground(hour);
   const page = new URL("clock.html", location.href);
   page.searchParams.set("hour", String(hour));
   try {
@@ -165,6 +185,46 @@ async function playClock(hourRaw) {
   } finally {
     try { await OBR.modal.close(CLOCK_MODAL_ID); } catch (_) {}
     clocking = false;
+  }
+}
+
+/* ---------- разблокировка звука ---------- */
+// Браузер не даёт играть звук, пока на устройстве не нажали что-то внутри окна расширения.
+// Любой клик в панели или в подсказке «Включить звук» сообщает сюда, и звук включается для всех эффектов.
+let unlockShown = false;
+
+async function closeUnlock() {
+  try { await OBR.modal.close(UNLOCK_MODAL_ID); } catch (_) {}
+}
+
+function listenUnlock() {
+  try {
+    const bc = new BroadcastChannel(UNLOCK_CHANNEL);
+    bc.onmessage = async (e) => {
+      const type = e && e.data && e.data.type;
+      if (type === "unlock") { await resumeAudio(); await closeUnlock(); }
+      else if (type === "dismiss") { await closeUnlock(); }
+    };
+  } catch (_) {}
+}
+
+async function maybeAskUnlock() {
+  if (unlockShown || revealing || clocking) return;
+  if (!soundEnabled() || getVolume() <= 0) return;
+  if ((await resumeAudio()) === "running") return;     // браузер уже разрешил звук
+  unlockShown = true;
+  try {
+    await OBR.modal.open({
+      id: UNLOCK_MODAL_ID,
+      url: new URL("unlock.html", location.href).href,
+      width: 380,
+      height: 230,
+      hideBackdrop: true,
+      hidePaper: true,
+    });
+    setTimeout(closeUnlock, 30000);
+  } catch (e) {
+    console.warn("unlock prompt failed", e);
   }
 }
 
@@ -359,6 +419,8 @@ async function applyEye() {
 OBR.onReady(async () => {
   preloadAll();
   preloadReveals();
+  listenUnlock();
+  setTimeout(maybeAskUnlock, 2500);
 
   OBR.broadcast.onMessage(CLOCK_CHANNEL, (event) => {
     const d = (event && event.data) || {};

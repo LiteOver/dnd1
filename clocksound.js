@@ -34,20 +34,25 @@ function impulse(ctx, seconds) {
 }
 
 // Возвращает null, если звук выключен, тихий или заблокирован браузером.
-export async function createClockSound() {
+export async function createClockSound(opts = {}) {
   if (!enabled() || volume() <= 0) return null;
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return null;
 
-  const ctx = new AC();
-  // Если автозапуск заблокирован, resume() не отвечает вообще (ни да, ни нет),
-  // поэтому ждём не дольше 0,3 с и идём дальше без звука.
-  if (ctx.state === "suspended") {
-    try { await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 300))]); } catch (_) {}
+  // Можно передать уже включённый общий движок (opts.ctx), тогда свой не создаём.
+  let ctx = opts.ctx || null;
+  const ownCtx = !ctx;
+  if (ownCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    // Если автозапуск заблокирован, resume() не отвечает вообще (ни да, ни нет),
+    // поэтому ждём не дольше 0,3 с и идём дальше без звука.
+    if (ctx.state === "suspended") {
+      try { await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 300))]); } catch (_) {}
+    }
   }
   if (ctx.state !== "running") {
     console.warn("звук часов заблокирован браузером");
-    try { ctx.close(); } catch (_) {}
+    if (ownCtx) { try { ctx.close(); } catch (_) {} }
     return null;
   }
 
@@ -171,7 +176,10 @@ export async function createClockSound() {
       master.gain.setValueAtTime(master.gain.value, t);
       master.gain.linearRampToValueAtTime(0.0001, t + 0.3);
     } catch (_) {}
-    setTimeout(() => { try { ctx.close(); } catch (_) {} }, 600);
+    setTimeout(() => {
+      try { master.disconnect(); } catch (_) {}
+      if (ownCtx) { try { ctx.close(); } catch (_) {} }
+    }, 600);
   }
 
   // Весь звук ставится в расписание сразу: гул, щелчки на каждом часе, удар на остановке.

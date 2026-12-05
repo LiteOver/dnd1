@@ -20,7 +20,7 @@ const AC = window.AudioContext || window.webkitAudioContext;
 let ctx = null;
 const buffers = {};
 
-function getCtx() {
+export function getCtx() {
   if (!ctx && AC) ctx = new AC();
   return ctx;
 }
@@ -56,7 +56,8 @@ export async function playSound(id, { force = false } = {}) {
   const buf = await preload(key);
   if (!buf) return "missing";
   if (c.state === "suspended") {
-    try { await c.resume(); } catch (_) {}
+    // Если браузер блокирует звук, resume() молчит вечно, поэтому ждём недолго.
+    try { await Promise.race([c.resume(), new Promise((r) => setTimeout(r, 400))]); } catch (_) {}
   }
   if (c.state !== "running") return "blocked";
   const src = c.createBufferSource();
@@ -72,4 +73,17 @@ export async function playSound(id, { force = false } = {}) {
   src.start(now);
   src.stop(now + len + 0.02);
   return "ok";
+}
+
+// Состояние общего звукового движка: "running", "suspended" (ждёт нажатия) или "none".
+export function audioState() { return ctx ? ctx.state : "none"; }
+
+// Пытается включить звук (работает после любого клика внутри окна расширения).
+export async function resumeAudio(waitMs = 400) {
+  const c = getCtx();
+  if (!c) return "unsupported";
+  if (c.state !== "running") {
+    try { await Promise.race([c.resume(), new Promise((r) => setTimeout(r, waitMs))]); } catch (_) {}
+  }
+  return c.state;
 }

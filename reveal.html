@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Явление</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  #veil { position: fixed; inset: 0; opacity: 0; will-change: opacity;
+          background: radial-gradient(ellipse at center, rgba(0,0,0,.55) 0%, rgba(0,0,0,.92) 100%); }
+  #stage { position: fixed; inset: 0; display: flex; flex-direction: column;
+           align-items: center; justify-content: center; gap: 2.2vmin; }
+  #pic { max-width: 78vw; max-height: 72vh; opacity: 0; will-change: opacity, transform;
+         -webkit-mask-image: radial-gradient(ellipse closest-side at 50% 50%, #000 70%, transparent 100%);
+                 mask-image: radial-gradient(ellipse closest-side at 50% 50%, #000 70%, transparent 100%); }
+  #title { margin: 0; opacity: 0; color: #f3e6d8; text-align: center; will-change: opacity;
+           font: 600 clamp(18px, 4vmin, 40px)/1.2 Georgia, "Times New Roman", serif;
+           letter-spacing: .28em; text-transform: uppercase;
+           text-shadow: 0 0 18px rgba(255, 80, 40, .55), 0 2px 6px #000; }
+  #title:empty { display: none; }
+</style>
+</head>
+<body>
+  <div id="veil"></div>
+  <div id="stage">
+    <img id="pic" alt="" decoding="async">
+    <p id="title"></p>
+  </div>
+
+<script type="module">
+  import { REVEAL_DONE_CHANNEL } from "./reveal.js";
+
+  const q = new URLSearchParams(location.search);
+  const num = (k, d) => { const v = Number(q.get(k)); return Number.isFinite(v) && v > 0 ? v : d; };
+
+  const IN = num("in", 900), HOLD = num("hold", 3000), OUT = num("out", 900);
+  const total = IN + HOLD + OUT;
+  const a = IN / total, b = (IN + HOLD) / total;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const pic = document.getElementById("pic");
+  const veil = document.getElementById("veil");
+  const ttl = document.getElementById("title");
+  ttl.textContent = q.get("title") || "";
+
+  function done() {
+    try {
+      const bc = new BroadcastChannel(REVEAL_DONE_CHANNEL);
+      bc.postMessage("done");
+      bc.close();
+    } catch (_) {}
+  }
+
+  function play() {
+    const opts = { duration: total, fill: "forwards" };
+    const anims = [];
+
+    anims.push(veil.animate([
+      { opacity: 0, offset: 0, easing: "ease-out" },
+      { opacity: 1, offset: a, easing: "linear" },
+      { opacity: 1, offset: b, easing: "ease-in" },
+      { opacity: 0, offset: 1 },
+    ], opts));
+
+    anims.push(pic.animate([
+      { opacity: 0, transform: "scale(1)", offset: 0, easing: "ease-out" },
+      { opacity: 1, offset: a, easing: "linear" },
+      { opacity: 1, offset: b, easing: "ease-in" },
+      { opacity: 0, transform: reduce ? "scale(1)" : "scale(1.07)", offset: 1 },
+    ], opts));
+
+    if (ttl.textContent) {
+      anims.push(ttl.animate([
+        { opacity: 0, offset: 0 },
+        { opacity: 0, offset: a * 0.7, easing: "ease-out" },
+        { opacity: 1, offset: a },
+        { opacity: 1, offset: b, easing: "ease-in" },
+        { opacity: 0, offset: 1 },
+      ], opts));
+    }
+
+    Promise.all(anims.map((x) => x.finished)).then(done, done);
+  }
+
+  // Анимация стартует только когда картинка загружена и декодирована:
+  // так первые кадры не просаживаются из-за работы с большим файлом.
+  pic.src = q.get("img") || "";
+  pic.decode().then(play).catch(() => {
+    if (pic.complete && pic.naturalWidth) play();
+    else { console.warn("не загрузилась картинка", q.get("img")); done(); }
+  });
+</script>
+</body>
+</html>

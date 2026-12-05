@@ -3,6 +3,16 @@ import { buildEffect } from "https://esm.sh/@owlbear-rodeo/sdk@3";
 export const CHANNEL = "com.fire-extension/flash";
 export const ACCEPT_KEY = "com.fire-extension/accept-flash";
 export const DURATION_MS = 1400;
+export const SOUND_MS = DURATION_MS + 2000; // звук играет на 2 секунды дольше вспышки
+
+// Звуки вспышки. Чтобы добавить новый, положи файл в папку sounds/ и добавь строку.
+// Первый в списке играет по умолчанию. Звук обрезается по длине вспышки.
+export const SOUNDS = {
+  zap: { label: "Стандартный", file: "sounds/zap.mp3" },
+};
+export const DEFAULT_SOUND = Object.keys(SOUNDS)[0];
+export const SOUND_ON_KEY = "com.fire-extension/sound-on";
+export const VOLUME_KEY = "com.fire-extension/volume";
 
 export const STYLES = {
   red:   { x: 1.0, y: 0.10, z: 0.05 },

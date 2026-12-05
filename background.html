@@ -4,17 +4,29 @@
 <script type="module">
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import { CHANNEL, ACCEPT_KEY, DURATION_MS, makeFlash, STYLES } from "./flash.js";
+import { playSound, preloadAll } from "./sound.js";
+import { EYE_KEY, EYE_ACCEPT_KEY, EYE_OPEN_MS, EYE_CLOSE_MS, EYE_LEVELS, EYE_CORNERS, DEFAULT_CORNER, makeEye } from "./eye.js";
+import { CLOCK_CHANNEL, CLOCK_DONE_CHANNEL, CLOCK_ACCEPT_KEY, CLOCK_MODAL_ID, clockTotalMs, normHour } from "./clock.js";
+import { traceAll } from "./beams.js";
+import { MIRROR_KEY, BEAM_TAG, BEAM_ACCEPT_KEY, resolveGeometry, signature, buildBeamItems } from "./mirrors.js";
+import { TEMP_KEY, TEMP_ACCEPT_KEY, TEMP_EASE_MS, makeTemp } from "./temp.js";
+import { REVEAL_CHANNEL, REVEAL_DONE_CHANNEL, REVEAL_ACCEPT_KEY, REVEAL_MODAL_ID, REVEAL_IN_MS, REVEAL_OUT_MS, REVEALS } from "./reveal.js";
 
 function accepting() {
   try { return localStorage.getItem(ACCEPT_KEY) !== "0"; } catch (_) { return true; }
 }
+function acceptingEye() {
+  try { return localStorage.getItem(EYE_ACCEPT_KEY) !== "0"; } catch (_) { return true; }
+}
 
+/* ---------- вспышка ---------- */
 let flashing = false;
 
-async function playFlash(color) {
+async function playFlash(color, soundId) {
   if (flashing || !accepting()) return;
   if (!(await OBR.scene.isReady())) return;
   flashing = true;
+  playSound(soundId).then((r) => { if (r === "blocked") console.warn("звук заблокирован браузером"); }).catch((e) => console.warn("sound failed", e));
   const effect = makeFlash(color);
   const tint = STYLES[color] || STYLES.red;
   try {
@@ -41,11 +53,345 @@ async function playFlash(color) {
   }
 }
 
-OBR.onReady(() => {
-  OBR.broadcast.onMessage(CHANNEL, (event) => {
-    const color = event && event.data && event.data.color;
-    playFlash(color);
+/* ---------- явление монстра ---------- */
+function acceptingReveal() {
+  try { return localStorage.getItem(REVEAL_ACCEPT_KEY) !== "0"; } catch (_) { return true; }
+}
+
+const preloadedImages = [];
+function preloadReveals() {
+  for (const def of Object.values(REVEALS)) {
+    const img = new Image();
+    img.src = new URL(def.file, location.href).href;
+    img.decode().catch(() => {});
+    preloadedImages.push(img);
+  }
+}
+
+// Ждём сигнал «готово» от страницы явления; если он не придёт, закрываем по запасному таймеру.
+function waitReveal(maxMs) {
+  return new Promise((resolve) => {
+    let bc = null;
+    let timer = null;
+    const finish = () => {
+      clearTimeout(timer);
+      try { if (bc) bc.close(); } catch (_) {}
+      resolve();
+    };
+    timer = setTimeout(finish, maxMs);
+    try {
+      bc = new BroadcastChannel(REVEAL_DONE_CHANNEL);
+      bc.onmessage = finish;
+    } catch (_) {}
   });
+}
+
+let revealing = false;
+
+async function playReveal(id, holdMs, title) {
+  const def = REVEALS[id];
+  if (!def || revealing || clocking || !acceptingReveal()) return;
+  revealing = true;
+  const hold = Math.min(10000, Math.max(1000, Number(holdMs) || 3000));
+  const total = REVEAL_IN_MS + hold + REVEAL_OUT_MS;
+  const page = new URL("reveal.html", location.href);
+  page.searchParams.set("img", new URL(def.file, location.href).href);
+  page.searchParams.set("title", String(title || "").slice(0, 80));
+  page.searchParams.set("in", String(REVEAL_IN_MS));
+  page.searchParams.set("hold", String(hold));
+  page.searchParams.set("out", String(REVEAL_OUT_MS));
+  try {
+    const done = waitReveal(total + 5000);
+    await OBR.modal.open({
+      id: REVEAL_MODAL_ID,
+      url: page.href,
+      fullScreen: true,
+      hideBackdrop: true,
+      hidePaper: true,
+      disablePointerEvents: true,
+    });
+    await done;
+  } catch (e) {
+    console.error("reveal failed", e);
+  } finally {
+    try { await OBR.modal.close(REVEAL_MODAL_ID); } catch (_) {}
+    revealing = false;
+  }
+}
+
+/* ---------- часы ---------- */
+function acceptingClock() {
+  try { return localStorage.getItem(CLOCK_ACCEPT_KEY) !== "0"; } catch (_) { return true; }
+}
+
+function waitClock(maxMs) {
+  return new Promise((resolve) => {
+    let bc = null;
+    let timer = null;
+    const finish = () => {
+      clearTimeout(timer);
+      try { if (bc) bc.close(); } catch (_) {}
+      resolve();
+    };
+    timer = setTimeout(finish, maxMs);
+    try {
+      bc = new BroadcastChannel(CLOCK_DONE_CHANNEL);
+      bc.onmessage = finish;
+    } catch (_) {}
+  });
+}
+
+let clocking = false;
+
+async function playClock(hourRaw) {
+  if (clocking || revealing || !acceptingClock()) return;
+  clocking = true;
+  const hour = normHour(hourRaw);
+  const page = new URL("clock.html", location.href);
+  page.searchParams.set("hour", String(hour));
+  try {
+    const done = waitClock(clockTotalMs(hour) + 5000);
+    await OBR.modal.open({
+      id: CLOCK_MODAL_ID,
+      url: page.href,
+      fullScreen: true,
+      hideBackdrop: true,
+      hidePaper: true,
+      disablePointerEvents: true,
+    });
+    await done;
+  } catch (e) {
+    console.error("clock failed", e);
+  } finally {
+    try { await OBR.modal.close(CLOCK_MODAL_ID); } catch (_) {}
+    clocking = false;
+  }
+}
+
+/* ---------- зеркала и лучи ---------- */
+function acceptingBeams() {
+  try { return localStorage.getItem(BEAM_ACCEPT_KEY) !== "0"; } catch (_) { return true; }
+}
+
+let beamBusy = false;
+let beamAgain = false;
+let beamForce = false;
+let beamSig = "";
+
+async function updateBeams(force = false) {
+  if (force) beamForce = true;
+  if (beamBusy) { beamAgain = true; return; }
+  beamBusy = true;
+  try {
+    do {
+      beamAgain = false;
+      const forced = beamForce;
+      beamForce = false;
+
+      if (!(await OBR.scene.isReady())) continue;
+
+      const items = await OBR.scene.items.getItems((i) => i.metadata[MIRROR_KEY] !== undefined);
+      const sig = signature(items) + (acceptingBeams() ? "|on" : "|off");
+      if (!forced && sig === beamSig) continue;
+      beamSig = sig;
+
+      let fresh = [];
+      if (items.length && acceptingBeams()) {
+        const cell = await OBR.scene.grid.getDpi();
+        const geo = await resolveGeometry(items, cell);
+        const res = traceAll(geo, { maxLen: cell * 60 });
+        fresh = buildBeamItems(res, cell);
+      }
+
+      const old = await OBR.scene.local.getItems((i) => i.metadata[BEAM_TAG] === true);
+      if (fresh.length) await OBR.scene.local.addItems(fresh);
+      if (old.length) await OBR.scene.local.deleteItems(old.map((i) => i.id));
+    } while (beamAgain);
+  } catch (e) {
+    console.error("beams failed", e);
+  } finally {
+    beamBusy = false;
+  }
+}
+
+/* ---------- температура ---------- */
+function acceptingTemp() {
+  try { return localStorage.getItem(TEMP_ACCEPT_KEY) !== "0"; } catch (_) { return true; }
+}
+function readTemp(meta) {
+  const raw = meta && meta[TEMP_KEY] && Number(meta[TEMP_KEY].value);
+  return Number.isFinite(raw) ? Math.max(-1, Math.min(1, raw / 100)) : 0;
+}
+
+let tempState = 0;       // из метаданных комнаты: -1..1
+let tempRunning = false;
+
+function wantedTemp() { return acceptingTemp() ? tempState : 0; }
+
+async function tempLoop() {
+  tempRunning = true;
+  const token = sceneToken;
+  const effect = makeTemp();
+  let added = false;
+  let failed = false;
+  try {
+    await OBR.scene.local.addItems([effect]);
+    added = true;
+    const start = performance.now();
+    let last = start;
+    let cur = 0;
+    for (;;) {
+      if (token !== sceneToken) break;
+      const now = performance.now();
+      const dt = now - last;
+      last = now;
+      const target = wantedTemp();
+      cur += (target - cur) * (1 - Math.exp(-dt / TEMP_EASE_MS));
+      if (Math.abs(target) < 0.002 && Math.abs(cur) < 0.004) break;
+      const settled = Math.abs(target - cur) < 0.002;
+      // Холод статичен: когда значение устоялось, обновлять эффект не нужно.
+      if (settled && target < 0) { await new Promise((r) => setTimeout(r, 250)); continue; }
+      const t = ((now - start) / 1000) % 600;
+      await OBR.scene.local.updateItems([effect.id], (items) => {
+        for (const it of items) {
+          it.uniforms = [
+            { name: "clock", value: t },
+            { name: "temp", value: cur },
+          ];
+        }
+      });
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  } catch (e) {
+    failed = true;
+    console.error("temp failed", e);
+  } finally {
+    if (added) { try { await OBR.scene.local.deleteItems([effect.id]); } catch (_) {} }
+    tempRunning = false;
+  }
+  if (!failed) applyTemp();
+}
+
+async function applyTemp() {
+  if (tempRunning || Math.abs(wantedTemp()) < 0.002) return;
+  try {
+    if (!(await OBR.scene.isReady())) return;
+  } catch (_) { return; }
+  tempLoop();
+}
+
+/* ---------- глаз наблюдения ---------- */
+let eyeState = null;     // { level, corner } из метаданных комнаты
+let eyeRunning = false;
+let sceneToken = 0;      // меняется при смене сцены, цикл глаза тогда перезапускается
+
+function wantedEye() {
+  if (!eyeState || !EYE_LEVELS[eyeState.level] || !acceptingEye()) return null;
+  return {
+    level: EYE_LEVELS[eyeState.level],
+    anchor: (EYE_CORNERS[eyeState.corner] || EYE_CORNERS[DEFAULT_CORNER]).anchor,
+  };
+}
+
+async function eyeLoop() {
+  eyeRunning = true;
+  const token = sceneToken;
+  const effect = makeEye();
+  let added = false;
+  let failed = false;
+  try {
+    await OBR.scene.local.addItems([effect]);
+    added = true;
+    const start = performance.now();
+    let last = start;
+    let openVal = 0;
+    for (;;) {
+      if (token !== sceneToken) break;
+      const now = performance.now();
+      const dt = now - last;
+      last = now;
+      const want = wantedEye();
+      if (want) openVal = Math.min(1, openVal + dt / EYE_OPEN_MS);
+      else openVal = Math.max(0, openVal - dt / EYE_CLOSE_MS);
+      if (!want && openVal <= 0) break;
+      const level = want ? want.level : null;
+      const t = ((now - start) / 1000) % 600;
+      await OBR.scene.local.updateItems([effect.id], (items) => {
+        for (const it of items) {
+          const u = [
+            { name: "time", value: t },
+            { name: "open", value: openVal },
+          ];
+          if (want) {
+            u.push({ name: "tint", value: level.tint });
+            u.push({ name: "anchor", value: want.anchor });
+            u.push({ name: "pulse", value: level.pulse });
+          } else {
+            // при закрытии оставляем прежние цвет и угол
+            for (const old of it.uniforms || []) {
+              if (["tint", "anchor", "pulse"].includes(old.name)) u.push(old);
+            }
+          }
+          it.uniforms = u;
+        }
+      });
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  } catch (e) {
+    failed = true;
+    console.error("eye failed", e);
+  } finally {
+    if (added) { try { await OBR.scene.local.deleteItems([effect.id]); } catch (_) {} }
+    eyeRunning = false;
+  }
+  // за время цикла состояние или сцена могли поменяться
+  if (!failed) applyEye();
+}
+
+async function applyEye() {
+  if (eyeRunning || !wantedEye()) return;
+  try {
+    if (!(await OBR.scene.isReady())) return;
+  } catch (_) { return; }
+  eyeLoop();
+}
+
+OBR.onReady(async () => {
+  preloadAll();
+  preloadReveals();
+
+  OBR.broadcast.onMessage(CLOCK_CHANNEL, (event) => {
+    const d = (event && event.data) || {};
+    playClock(d.hour);
+  });
+
+  OBR.broadcast.onMessage(REVEAL_CHANNEL, (event) => {
+    const d = (event && event.data) || {};
+    playReveal(d.id, d.hold, d.title);
+  });
+
+  OBR.broadcast.onMessage(CHANNEL, (event) => {
+    const d = (event && event.data) || {};
+    playFlash(d.color, d.sound);
+  });
+
+  try {
+    const m = await OBR.room.getMetadata();
+    eyeState = m[EYE_KEY] || null;
+    tempState = readTemp(m);
+  } catch (_) {}
+  OBR.room.onMetadataChange((meta) => {
+    eyeState = (meta && meta[EYE_KEY]) || null;
+    tempState = readTemp(meta);
+    applyEye();
+    applyTemp();
+  });
+  OBR.scene.onReadyChange(() => { sceneToken++; beamSig = ""; setTimeout(applyEye, 300); setTimeout(applyTemp, 300); setTimeout(() => updateBeams(true), 300); });
+  window.addEventListener("storage", () => { applyEye(); applyTemp(); updateBeams(true); });
+  OBR.scene.items.onChange(() => updateBeams());
+  applyEye();
+  applyTemp();
+  updateBeams(true);
 });
 </script>
 </body></html>

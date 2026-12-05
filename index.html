@@ -26,6 +26,8 @@
                  background: var(--panel); border: 1px solid var(--line); cursor: pointer; font-size: 12px; }
   .chips input:checked + label { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .chips input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type=text], select { width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--text); font: inherit; }
   button { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line);
            background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
   button.main { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
@@ -33,6 +35,8 @@
   button:disabled { opacity: .5; cursor: default; }
   .opt { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: var(--muted); font-size: 12px; cursor: pointer; }
   .opt input { accent-color: var(--accent); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+  .hours { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
   #status { margin-top: 10px; min-height: 18px; max-height: 90px; overflow: auto; color: var(--muted); font-size: 12px; word-break: break-word; user-select: text; }
 </style>
 </head>
@@ -48,14 +52,121 @@
         <span class="chip"><input type="radio" name="flashcolor" id="f-blue" value="blue"><label for="f-blue">Синяя</label></span>
       </div>
     </div>
+    <div class="row" id="sound-pick-row" style="display:none">
+      <label class="label" for="sound-pick">Звук вспышки</label>
+      <select id="sound-pick"></select>
+    </div>
     <button class="main" id="flash" disabled>Вспышка у всех игроков</button>
   </div>
+  <div id="eye-box" style="margin-top:14px">
+    <div class="row">
+      <span class="label">Глаз наблюдения</span>
+      <div class="chips" role="radiogroup" aria-label="Глаз наблюдения">
+        <span class="chip"><input type="radio" name="eyelevel" id="e-off" value="off" checked><label for="e-off">Выкл</label></span>
+        <span class="chip"><input type="radio" name="eyelevel" id="e-orange" value="orange"><label for="e-orange">Оранжевый</label></span>
+        <span class="chip"><input type="radio" name="eyelevel" id="e-red" value="red"><label for="e-red">Красный</label></span>
+      </div>
+    </div>
+    <div class="row">
+      <label class="label" for="eye-corner">Угол экрана</label>
+      <select id="eye-corner"></select>
+    </div>
+  </div>
+  <div id="clock-box" style="margin-top:14px">
+    <span class="label">Часы (выбери час)</span>
+    <div class="chips hours" role="radiogroup" aria-label="Час">
+        <span class="chip"><input type="radio" name="clockhour" id="ch1" value="1"><label for="ch1">1</label></span>
+        <span class="chip"><input type="radio" name="clockhour" id="ch2" value="2"><label for="ch2">2</label></span>
+        <span class="chip"><input type="radio" name="clockhour" id="ch3" value="3"><label for="ch3">3</label></span>
+        <span class="chip"><input type="radio" name="clockhour" id="ch4" value="4"><label for="ch4">4</label></span>
+        <span class="chip"><input type="radio" name="clockhour" id="ch5" value="5"><label for="ch5">5</label></span>
+        <span class="chip"><input type="radio" name="clockhour" id="ch6" value="6"><label for="ch6">6</label></span>
+        <span class="chip"><input type="radio" name="clockhour" id="ch7" value="7"><label for="ch7">7</label></span>
+        <span class="chip"><input type="radio" name="clockhour" id="ch8" value="8"><label for="ch8">8</label></span>
+        <span class="chip"><input type="radio" name="clockhour" id="ch9" value="9"><label for="ch9">9</label></span>
+        <span class="chip"><input type="radio" name="clockhour" id="ch10" value="10"><label for="ch10">10</label></span>
+        <span class="chip"><input type="radio" name="clockhour" id="ch11" value="11"><label for="ch11">11</label></span>
+        <span class="chip"><input type="radio" name="clockhour" id="ch12" value="12" checked><label for="ch12">12</label></span>
+    </div>
+    <button class="main" id="clock-btn" style="margin-top:8px">Показать часы</button>
+  </div>
+  <div id="mirror-box" style="margin-top:14px">
+    <span class="label">Зеркала и лучи</span>
+    <div class="row" style="margin-bottom:8px">
+      <label class="label" for="beam-color">Цвет луча (для источника)</label>
+      <select id="beam-color"></select>
+    </div>
+    <div class="two">
+      <button data-make-role="source">+ Источник</button>
+      <button data-make-role="mirror">+ Зеркало</button>
+      <button data-make-role="target">+ Цель</button>
+      <button data-make-role="wall">+ Препятствие</button>
+    </div>
+    <div class="row" style="margin-top:10px;margin-bottom:6px">
+      <label class="label" for="role-pick">Любой выбранный предмет сделать:</label>
+      <select id="role-pick"></select>
+    </div>
+    <div class="two">
+      <button id="role-apply">Назначить</button>
+      <button id="role-clear">Снять роль</button>
+    </div>
+  </div>
+  <div id="temp-box" style="margin-top:14px">
+    <div class="row" style="margin-bottom:6px">
+      <span class="label">Температура</span>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span aria-hidden="true" style="font-size:18px">❄️</span>
+        <input type="range" id="temp" min="-100" max="100" step="5" value="0"
+               style="flex:1;accent-color:var(--accent)" aria-label="Температура: от сильного холода до сильной жары">
+        <span aria-hidden="true" style="font-size:18px">☀️</span>
+      </div>
+      <div id="temp-label" class="label" style="margin:6px 0 0;text-align:center">Нормально</div>
+    </div>
+    <button id="temp-reset">Сбросить температуру</button>
+  </div>
+  <div id="reveal-box" style="margin-top:14px">
+    <div class="row">
+      <label class="label" for="reveal-pick">Явление монстра</label>
+      <select id="reveal-pick"></select>
+    </div>
+    <div class="row">
+      <label class="label" for="reveal-hold">Сколько держать кадр</label>
+      <select id="reveal-hold">
+        <option value="2000">2 секунды</option>
+        <option value="3000" selected>3 секунды</option>
+        <option value="5000">5 секунд</option>
+      </select>
+    </div>
+    <div class="row">
+      <label class="label" for="reveal-text">Подпись под кадром (можно оставить пустой)</label>
+      <input type="text" id="reveal-text" maxlength="60" autocomplete="off">
+    </div>
+    <button class="main" id="reveal-btn">Показать всем</button>
+  </div>
   <label class="opt"><input type="checkbox" id="accept" checked> Показывать вспышки у меня</label>
+  <label class="opt"><input type="checkbox" id="eye-on" checked> Показывать глаз у меня</label>
+  <label class="opt"><input type="checkbox" id="reveal-on" checked> Показывать явления у меня</label>
+  <label class="opt"><input type="checkbox" id="temp-on" checked> Показывать температуру у меня</label>
+  <label class="opt"><input type="checkbox" id="beam-on" checked> Показывать лучи у меня</label>
+  <label class="opt"><input type="checkbox" id="clock-on" checked> Показывать часы у меня</label>
+  <label class="opt"><input type="checkbox" id="sound-on" checked> Звук у меня</label>
+  <div class="row" style="margin-top:8px">
+    <label class="label" for="volume">Громкость</label>
+    <input type="range" id="volume" min="0" max="100" value="50" style="width:100%;accent-color:var(--accent)">
+  </div>
+  <button id="test-sound">Проверить звук</button>
   <div id="status" role="status">Подключаюсь к Owlbear Rodeo…</div>
 
 <script type="module">
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { CHANNEL, ACCEPT_KEY } from "./flash.js";
+import { CHANNEL, ACCEPT_KEY, SOUNDS, DEFAULT_SOUND } from "./flash.js";
+import { EYE_KEY, EYE_ACCEPT_KEY, EYE_CORNERS, DEFAULT_CORNER } from "./eye.js";
+import { REVEAL_CHANNEL, REVEAL_ACCEPT_KEY, REVEALS } from "./reveal.js";
+import { TEMP_KEY, TEMP_ACCEPT_KEY } from "./temp.js";
+import { MIRROR_KEY, BEAM_ACCEPT_KEY, BEAM_COLORS, ROLE_LABELS, makeRoleItem } from "./mirrors.js";
+import { CLOCK_CHANNEL, CLOCK_ACCEPT_KEY, CLOCK_LOCAL_SOUND_KEY } from "./clock.js";
+import { createClockSound } from "./clocksound.js";
+import { playSound, preloadAll, soundEnabled, getVolume, saveSoundEnabled, saveVolume } from "./sound.js";
 
 const $ = (id) => document.getElementById(id);
 const status = (text) => { $("status").textContent = text; };
@@ -71,7 +182,8 @@ function errText(e) {
 async function sendFlash() {
   try {
     const color = document.querySelector("input[name=flashcolor]:checked").value;
-    await OBR.broadcast.sendMessage(CHANNEL, { color }, { destination: "ALL" });
+    const sound = $("sound-pick").value || DEFAULT_SOUND;
+    await OBR.broadcast.sendMessage(CHANNEL, { color, sound }, { destination: "ALL" });
     status("Вспышка отправлена.");
   } catch (e) {
     console.error(e);
@@ -88,8 +200,224 @@ OBR.onReady(async () => {
     try { localStorage.setItem(ACCEPT_KEY, $("accept").checked ? "1" : "0"); } catch (_) {}
   });
   try {
-    if ((await OBR.player.getRole()) !== "GM") $("flash-box").style.display = "none";
+    if ((await OBR.player.getRole()) !== "GM") { $("flash-box").style.display = "none"; $("eye-box").style.display = "none"; $("reveal-box").style.display = "none"; $("temp-box").style.display = "none"; $("mirror-box").style.display = "none"; $("clock-box").style.display = "none"; }
   } catch (_) {}
+
+  $("sound-on").checked = soundEnabled();
+  $("volume").value = Math.round(getVolume() * 100);
+  $("sound-on").addEventListener("change", () => saveSoundEnabled($("sound-on").checked));
+  $("volume").addEventListener("input", () => saveVolume($("volume").value / 100));
+
+  const pick = $("sound-pick");
+  for (const [id, def] of Object.entries(SOUNDS)) {
+    const o = document.createElement("option");
+    o.value = id; o.textContent = def.label; pick.appendChild(o);
+  }
+  if (Object.keys(SOUNDS).length > 1) $("sound-pick-row").style.display = "";
+
+  const messages = {
+    off: "Звук выключен галочкой.", muted: "Громкость на нуле.",
+    unsupported: "Браузер не поддерживает звук.", blocked: "Браузер заблокировал звук.",
+    missing: "Файл звука не найден.",
+  };
+  $("test-sound").addEventListener("click", async () => {
+    try {
+      const r = await playSound(pick.value || DEFAULT_SOUND, { force: true });
+      status(r === "ok" ? "Играет тестовый звук." : (messages[r] || r));
+    } catch (e) {
+      status("Звук не загрузился: " + errText(e));
+    }
+  });
+  preloadAll();
+
+  // --- глаз наблюдения ---
+  try { $("eye-on").checked = localStorage.getItem(EYE_ACCEPT_KEY) !== "0"; } catch (_) {}
+  $("eye-on").addEventListener("change", () => {
+    try { localStorage.setItem(EYE_ACCEPT_KEY, $("eye-on").checked ? "1" : "0"); } catch (_) {}
+  });
+  const corner = $("eye-corner");
+  for (const [id, def] of Object.entries(EYE_CORNERS)) {
+    const o = document.createElement("option");
+    o.value = id; o.textContent = def.label; corner.appendChild(o);
+  }
+  corner.value = DEFAULT_CORNER;
+  try {
+    const cur = (await OBR.room.getMetadata())[EYE_KEY];
+    if (cur) {
+      if (EYE_CORNERS[cur.corner]) corner.value = cur.corner;
+      const r = document.querySelector("input[name=eyelevel][value=" + (cur.level || "off") + "]");
+      if (r) r.checked = true;
+    }
+  } catch (_) {}
+  async function pushEye() {
+    try {
+      const level = document.querySelector("input[name=eyelevel]:checked").value;
+      await OBR.room.setMetadata({ [EYE_KEY]: { level, corner: corner.value } });
+      status(level === "off" ? "Глаз выключен." : "Глаз включён.");
+    } catch (e) {
+      console.error(e);
+      status("Не получилось: " + errText(e));
+    }
+  }
+  document.querySelectorAll("input[name=eyelevel]").forEach((r) => r.addEventListener("change", pushEye));
+  corner.addEventListener("change", pushEye);
+
+  // --- явление монстра ---
+  try { $("reveal-on").checked = localStorage.getItem(REVEAL_ACCEPT_KEY) !== "0"; } catch (_) {}
+  $("reveal-on").addEventListener("change", () => {
+    try { localStorage.setItem(REVEAL_ACCEPT_KEY, $("reveal-on").checked ? "1" : "0"); } catch (_) {}
+  });
+  const rpick = $("reveal-pick");
+  for (const [id, def] of Object.entries(REVEALS)) {
+    const o = document.createElement("option");
+    o.value = id; o.textContent = def.label; rpick.appendChild(o);
+  }
+  $("reveal-btn").addEventListener("click", async () => {
+    try {
+      if (!rpick.value) { status("В списке нет ни одного монстра."); return; }
+      await OBR.broadcast.sendMessage(
+        REVEAL_CHANNEL,
+        { id: rpick.value, hold: Number($("reveal-hold").value), title: $("reveal-text").value.trim() },
+        { destination: "ALL" }
+      );
+      status("Явление отправлено.");
+    } catch (e) {
+      console.error(e);
+      status("Не получилось: " + errText(e));
+    }
+  });
+
+  // --- температура ---
+  try { $("temp-on").checked = localStorage.getItem(TEMP_ACCEPT_KEY) !== "0"; } catch (_) {}
+  $("temp-on").addEventListener("change", () => {
+    try { localStorage.setItem(TEMP_ACCEPT_KEY, $("temp-on").checked ? "1" : "0"); } catch (_) {}
+  });
+  const tempSlider = $("temp");
+  function tempText(v) {
+    const a = Math.abs(v);
+    if (a < 10) return "Нормально";
+    if (v < 0) return a < 35 ? "Прохладно" : a < 70 ? "Холодно" : "Лютый холод";
+    return a < 35 ? "Тепло" : a < 70 ? "Жарко" : "Нестерпимая жара";
+  }
+  try {
+    const cur = (await OBR.room.getMetadata())[TEMP_KEY];
+    if (cur && Number.isFinite(Number(cur.value))) tempSlider.value = String(cur.value);
+  } catch (_) {}
+  $("temp-label").textContent = tempText(Number(tempSlider.value));
+  let tempTimer = null;
+  async function pushTemp() {
+    try {
+      await OBR.room.setMetadata({ [TEMP_KEY]: { value: Number(tempSlider.value) } });
+    } catch (e) {
+      console.error(e);
+      status("Не получилось: " + errText(e));
+    }
+  }
+  tempSlider.addEventListener("input", () => {
+    $("temp-label").textContent = tempText(Number(tempSlider.value));
+    clearTimeout(tempTimer);
+    tempTimer = setTimeout(pushTemp, 150);
+  });
+  $("temp-reset").addEventListener("click", () => {
+    tempSlider.value = "0";
+    $("temp-label").textContent = tempText(0);
+    pushTemp();
+  });
+
+  // --- зеркала и лучи ---
+  try { $("beam-on").checked = localStorage.getItem(BEAM_ACCEPT_KEY) !== "0"; } catch (_) {}
+  $("beam-on").addEventListener("change", () => {
+    try { localStorage.setItem(BEAM_ACCEPT_KEY, $("beam-on").checked ? "1" : "0"); } catch (_) {}
+  });
+  const beamColor = $("beam-color");
+  for (const [id, def] of Object.entries(BEAM_COLORS)) {
+    const o = document.createElement("option");
+    o.value = id; o.textContent = def.label; beamColor.appendChild(o);
+  }
+  const rolePick = $("role-pick");
+  for (const [id, label] of Object.entries(ROLE_LABELS)) {
+    const o = document.createElement("option");
+    o.value = id; o.textContent = label; rolePick.appendChild(o);
+  }
+
+  async function createRole(role) {
+    try {
+      if (!(await OBR.scene.isReady())) { status("Сначала открой сцену в комнате."); return; }
+      const [vw, vh, dpi] = await Promise.all([
+        OBR.viewport.getWidth(), OBR.viewport.getHeight(), OBR.scene.grid.getDpi(),
+      ]);
+      const c = await OBR.viewport.inverseTransformPoint({ x: vw / 2, y: vh / 2 });
+      const jitter = () => (Math.random() - 0.5) * dpi;
+      const item = makeRoleItem(role, { cx: c.x + jitter(), cy: c.y + jitter(), cell: dpi, color: beamColor.value });
+      await OBR.scene.items.addItems([item]);
+      try { await OBR.player.select([item.id]); } catch (_) {}
+      status(ROLE_LABELS[role] + " добавлено. Двигай и вращай за рамку выделения.");
+    } catch (e) {
+      console.error(e);
+      status("Не получилось: " + errText(e));
+    }
+  }
+  document.querySelectorAll("[data-make-role]").forEach((btn) =>
+    btn.addEventListener("click", () => createRole(btn.dataset.makeRole)));
+
+  async function selectedIds() {
+    const sel = (await OBR.player.getSelection()) || [];
+    if (!sel.length) status("Сначала выбери предмет на карте.");
+    return sel;
+  }
+  $("role-apply").addEventListener("click", async () => {
+    try {
+      const ids = await selectedIds();
+      if (!ids.length) return;
+      const role = rolePick.value, color = beamColor.value;
+      await OBR.scene.items.updateItems(ids, (items) => {
+        for (const it of items) it.metadata[MIRROR_KEY] = { role, color };
+      });
+      status("Назначено: " + ROLE_LABELS[role] + " (" + ids.length + ").");
+    } catch (e) {
+      console.error(e);
+      status("Не получилось: " + errText(e));
+    }
+  });
+  $("role-clear").addEventListener("click", async () => {
+    try {
+      const ids = await selectedIds();
+      if (!ids.length) return;
+      await OBR.scene.items.updateItems(ids, (items) => {
+        for (const it of items) delete it.metadata[MIRROR_KEY];
+      });
+      status("Роль снята у выбранных.");
+    } catch (e) {
+      console.error(e);
+      status("Не получилось: " + errText(e));
+    }
+  });
+
+  // --- часы ---
+  try { $("clock-on").checked = localStorage.getItem(CLOCK_ACCEPT_KEY) !== "0"; } catch (_) {}
+  $("clock-on").addEventListener("change", () => {
+    try { localStorage.setItem(CLOCK_ACCEPT_KEY, $("clock-on").checked ? "1" : "0"); } catch (_) {}
+  });
+  $("clock-btn").addEventListener("click", async () => {
+    try {
+      const hour = Number(document.querySelector("input[name=clockhour]:checked").value);
+      // Звук для ведущего играет отсюда: после клика по кнопке браузер это разрешает.
+      let heard = false;
+      try {
+        const snd = await createClockSound();
+        if (snd) {
+          try { localStorage.setItem(CLOCK_LOCAL_SOUND_KEY, String(Date.now())); } catch (_) {}
+          snd.timeline(hour, 0.35);
+          heard = true;
+        }
+      } catch (_) {}
+      await OBR.broadcast.sendMessage(CLOCK_CHANNEL, { hour }, { destination: "ALL" });
+      status("Часы отправлены: " + hour + ":00." + (heard ? " Звук играет из панели, не закрывай её до конца." : ""));
+    } catch (e) {
+      console.error(e);
+      status("Не получилось: " + errText(e));
+    }
+  });
 
   status("Готово. Выбери цвет и жми кнопку.");
 });

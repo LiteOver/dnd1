@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Часы</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  #veil { position: fixed; inset: 0; opacity: 0;
+          background: radial-gradient(ellipse at center, rgba(8,0,0,.72) 0%, rgba(0,0,0,.94) 100%); }
+  #flash { position: fixed; inset: 0; opacity: 0; pointer-events: none;
+           background: radial-gradient(circle at center, rgba(255,60,40,.55) 0%, rgba(255,40,20,0) 65%); }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; }
+  #clock { width: min(72vmin, 560px); height: auto; overflow: visible; }
+  #clock.shake { animation: shake .35s linear; }
+  @keyframes shake {
+    0% { transform: translate(0,0); } 15% { transform: translate(-7px,4px); }
+    30% { transform: translate(6px,-5px); } 45% { transform: translate(-4px,-3px); }
+    60% { transform: translate(4px,4px); } 80% { transform: translate(-2px,1px); }
+    100% { transform: translate(0,0); }
+  }
+  .num { font: 700 26px Georgia, "Times New Roman", serif; fill: #d9a79a;
+         text-anchor: middle; dominant-baseline: central; letter-spacing: .5px; }
+  .num.hit { fill: #ffffff; filter: url(#glow); }
+</style>
+</head>
+<body>
+  <div id="veil"></div>
+  <div id="stage">
+    <svg id="clock" viewBox="-260 -260 520 520" aria-hidden="true">
+      <defs>
+        <radialGradient id="wood" cx="50%" cy="40%" r="70%">
+          <stop offset="0%" stop-color="#5b3b22"/>
+          <stop offset="100%" stop-color="#271509"/>
+        </radialGradient>
+        <radialGradient id="face" cx="50%" cy="46%" r="62%">
+          <stop offset="0%" stop-color="#2d1d17"/>
+          <stop offset="70%" stop-color="#180f0c"/>
+          <stop offset="100%" stop-color="#0c0605"/>
+        </radialGradient>
+        <!-- Область свечения задана в координатах рисунка: иначе тонкие вертикальные линии не рисуются вовсе. -->
+        <filter id="glow" filterUnits="userSpaceOnUse" x="-260" y="-260" width="520" height="520">
+          <feGaussianBlur stdDeviation="5" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <!-- Волокна дерева -->
+        <filter id="grain" filterUnits="userSpaceOnUse" x="-260" y="-260" width="520" height="520">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9 0.05" numOctaves="2" seed="7" result="t"/>
+          <feColorMatrix in="t" type="matrix" values="0 0 0 0 0.05  0 0 0 0 0.03  0 0 0 0 0.01  0.9 0 0 0 -0.25" result="g"/>
+          <feComposite in="g" in2="SourceAlpha" operator="in"/>
+        </filter>
+        <!-- Пятна старости на циферблате -->
+        <filter id="stain" filterUnits="userSpaceOnUse" x="-260" y="-260" width="520" height="520">
+          <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="3" seed="3" result="t"/>
+          <feColorMatrix in="t" type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.20  0 0 0 0 0.10  1.4 0 0 0 -0.55" result="g"/>
+          <feComposite in="g" in2="SourceAlpha" operator="in"/>
+        </filter>
+      </defs>
+
+      <!-- деревянная рама с заклёпками -->
+      <circle r="252" fill="url(#wood)"/>
+      <circle r="252" fill="#000" filter="url(#grain)" opacity=".55"/>
+      <circle r="252" fill="none" stroke="#150a05" stroke-width="3"/>
+      <g id="rivets"></g>
+
+      <!-- железный ободок и красное свечение -->
+      <circle r="224" fill="none" stroke="#6b4a2e" stroke-width="10"/>
+      <circle r="214" fill="url(#face)" stroke="#d9433a" stroke-width="5" filter="url(#glow)"/>
+      <circle r="214" fill="#000" filter="url(#stain)" opacity=".5"/>
+      <circle r="188" fill="none" stroke="#5a2a24" stroke-width="1.5"/>
+
+      <g id="ticks"></g>
+      <g id="nums"></g>
+
+      <g id="minHand">
+        <path d="M 0 -178 L 5.5 -152 L 3.8 -142 L 3.2 16 L 7 30 L -7 30 L -3.2 16 L -3.8 -142 L -5.5 -152 Z"
+              fill="#e8604f" stroke="#ffb7aa" stroke-width="1.2" stroke-linejoin="round" filter="url(#glow)"/>
+      </g>
+      <g id="hourHand">
+        <path d="M 0 -122 C 13 -104 17 -86 9 -66 L 5.5 -58 L 5 12 L 9.5 28 L -9.5 28 L -5 12 L -5.5 -58 L -9 -66 C -17 -86 -13 -104 0 -122 Z"
+              fill="#d9433a" stroke="#ffb7aa" stroke-width="1.2" stroke-linejoin="round" filter="url(#glow)"/>
+      </g>
+      <circle r="15" fill="#7a5232" stroke="#ff6a55" stroke-width="2" filter="url(#glow)"/>
+      <circle r="5" fill="#1a0d08"/>
+    </svg>
+  </div>
+  <div id="flash"></div>
+
+<script type="module">
+  import {
+    CLOCK_DONE_CHANNEL, CLOCK_LOCAL_SOUND_KEY, CLOCK_FADE_IN_MS, CLOCK_FADE_OUT_MS,
+    normHour, clockMoveMs, clockTotalMs,
+  } from "./clock.js";
+  import { createClockSound } from "./clocksound.js";
+
+  const NS = "http://www.w3.org/2000/svg";
+  const q = new URLSearchParams(location.search);
+  const hour = normHour(q.get("hour"));
+  const target = hour * 30;                       // конечный угол часовой стрелки
+  const MOVE = clockMoveMs(hour);
+  const total = clockTotalMs(hour);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
+  const $ = (id) => document.getElementById(id);
+  const stage = $("stage"), veil = $("veil"), flash = $("flash"), clock = $("clock");
+  const hourHand = $("hourHand"), minHand = $("minHand");
+
+  function el(name, attrs, parent) {
+    const e = document.createElementNS(NS, name);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    parent.appendChild(e);
+    return e;
+  }
+
+  // заклёпки на раме
+  for (let n = 0; n < 12; n++) {
+    const a = (n * 30) * Math.PI / 180;
+    const x = Math.sin(a) * 238, y = -Math.cos(a) * 238;
+    el("circle", { cx: x, cy: y, r: 5.5, fill: "#2a1a10", stroke: "#8a6a48", "stroke-width": 1.2 }, $("rivets"));
+    el("circle", { cx: x - 1.5, cy: y - 1.5, r: 1.6, fill: "#b8956a", opacity: ".7" }, $("rivets"));
+  }
+
+  // риски и римские цифры
+  for (let i = 0; i < 60; i++) {
+    const major = i % 5 === 0;
+    const a = (i * 6) * Math.PI / 180;
+    const r1 = 204, r2 = r1 - (major ? 16 : 7);
+    el("line", {
+      x1: Math.sin(a) * r1, y1: -Math.cos(a) * r1,
+      x2: Math.sin(a) * r2, y2: -Math.cos(a) * r2,
+      stroke: major ? "#e08a80" : "#7d4a46", "stroke-width": major ? 4 : 2, "stroke-linecap": "round",
+    }, $("ticks"));
+  }
+  const numEls = [];
+  for (let n = 1; n <= 12; n++) {
+    const a = (n * 30) * Math.PI / 180;
+    const t = el("text", { x: Math.sin(a) * 158, y: -Math.cos(a) * 158, class: "num" }, $("nums"));
+    t.textContent = ROMAN[n];
+    numEls[n] = t;
+  }
+
+  const ease = (p) => p * p * (3 - 2 * p);
+  const easeInOutCubic = (p) => p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+  const setHands = (h, m) => {
+    hourHand.setAttribute("transform", "rotate(" + h + ")");
+    minHand.setAttribute("transform", "rotate(" + m + ")");
+  };
+  setHands(0, 0);
+
+  function done() {
+    try {
+      const bc = new BroadcastChannel(CLOCK_DONE_CHANNEL);
+      bc.postMessage("done");
+      bc.close();
+    } catch (_) {}
+  }
+
+  async function run() {
+    // Если звук уже играет из панели ведущего, здесь молчим, чтобы не было эха.
+    let soundFromPanel = false;
+    try { soundFromPanel = Date.now() - (Number(localStorage.getItem(CLOCK_LOCAL_SOUND_KEY)) || 0) < 5000; } catch (_) {}
+
+    let sound = null;
+    if (!soundFromPanel) {
+      try {
+        sound = await Promise.race([
+          createClockSound(),
+          new Promise((r) => setTimeout(() => r(null), 600)),
+        ]);
+      } catch (e) { console.warn("sound failed", e); }
+    }
+
+    const t0 = performance.now();
+    if (sound) sound.timeline(hour, 0);
+    let landed = false;
+    let finished = false;
+
+    function finish() {
+      if (finished) return;
+      finished = true;
+      if (sound) sound.stop();
+      done();
+    }
+
+    function frame(now) {
+      const t = now - t0;
+
+      // появление и исчезновение
+      let vis = 1;
+      if (t < CLOCK_FADE_IN_MS) vis = ease(t / CLOCK_FADE_IN_MS);
+      else if (t > total - CLOCK_FADE_OUT_MS) vis = 1 - ease((t - (total - CLOCK_FADE_OUT_MS)) / CLOCK_FADE_OUT_MS);
+      stage.style.opacity = vis;
+      veil.style.opacity = vis;
+      stage.style.transform = "scale(" + (0.92 + 0.08 * vis) + ")";
+
+      // стрелки: минутная крутится в 12 раз быстрее часовой, как при перемотке времени
+      const mt = t - CLOCK_FADE_IN_MS;
+      let hourDeg = 0, minDeg = 0;
+      if (mt > 0 && mt < MOVE) {
+        hourDeg = target * easeInOutCubic(mt / MOVE);
+        minDeg = (hourDeg * 12) % 360;
+      } else if (mt >= MOVE) {
+        const s = (mt - MOVE) / 1000;
+        const wob = Math.exp(-6 * s) * Math.sin(20 * s);
+        hourDeg = target + 3 * wob;
+        minDeg = 7 * wob;
+      }
+      setHands(hourDeg, minDeg);
+
+      // остановка на нужном часе
+      if (!landed && mt >= MOVE) {
+        landed = true;
+        numEls[hour].setAttribute("class", "num hit");
+        clock.style.filter = "drop-shadow(0 0 26px rgba(255,60,40,.6))";
+        if (!reduce) {
+          clock.classList.add("shake");
+          flash.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 0 }], { duration: 700 });
+        }
+      }
+      if (landed && !reduce && Math.random() < 0.03) clock.style.opacity = 0.78;
+      else clock.style.opacity = 1;
+
+      if (t >= total) { finish(); return; }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  run().catch((e) => { console.error(e); done(); });
+</script>
+</body>
+</html>
